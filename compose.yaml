@@ -14,7 +14,11 @@ name: arcio
 
 services:
   db:
-    image: postgres:16-alpine
+    # PostgreSQL 19 for installs from December 2026. Older installs run 16 from
+    # the `arcio-db` volume, and keep doing so: `arcioctl update` never touches
+    # this file. Do not download this file over an existing install: see
+    # "Updating" in the docs for the move from 16.
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: arcio
@@ -23,7 +27,9 @@ services:
       # published. Override it if you publish 5432, and then do not publish it.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arcio}
     volumes:
-      - arcio-db:/var/lib/postgresql/data
+      # /var/lib/postgresql, not .../data: the 18+ images keep each major in its
+      # own subdirectory (19/docker) and refuse to start on the old mount.
+      - arcio-postgres:/var/lib/postgresql
     healthcheck:
       # `-d arcio` matters: without it pg_isready checks a database named after
       # the user, reports ready, and the app connects to a database that is
@@ -80,7 +86,7 @@ services:
       - caddy-config:/config
 
 volumes:
-  arcio-db:
+  arcio-postgres:
   # Holds secrets.env and uploads. BACK THIS UP ALONGSIDE THE DATABASE — a
   # dump without FIELD_ENCRYPTION_KEY cannot restore any encrypted column.
   arcio-data:

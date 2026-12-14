@@ -42,6 +42,9 @@ ok() { printf '\033[0;32m✓\033[0m %s\n' "$*"; }
 # thing it needs is the one thing that has to be downloaded.
 IMAGES=(
   "ghcr.io/element-digital/arcio:${ARCIO_VERSION}"
+  "postgres:19-alpine"
+  # 16 stays in the bundle for installs from before December 2026: their compose
+  # file still names it, and an offline site cannot fetch it if it is ever pruned.
   "postgres:16-alpine"
   "caddy:2-alpine"
 )

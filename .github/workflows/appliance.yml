@@ -158,6 +158,7 @@ jobs:
           syft --version
           for image in \
             "ghcr.io/element-digital/arcio:${ARCIO_VERSION}" \
+            "postgres:19-alpine" \
             "postgres:16-alpine" \
             "caddy:2-alpine"; do
             safe="$(echo "${image}" | tr '/:' '__')"
