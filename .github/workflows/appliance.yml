@@ -46,6 +46,11 @@ on:
         required: false
         default: true
         type: boolean
+      draft:
+        description: 'Create the release as a draft, so the qcow2 can be boot-tested before anyone sees it. Publish it afterwards with gh release edit <tag> --draft=false --latest.'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: appliance
@@ -266,8 +271,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.notes.outputs.tag }}
+          DRAFT: ${{ inputs.draft && '--draft' || '' }}
         run: |
-          gh release create "${TAG}" \
+          gh release create "${TAG}" ${DRAFT} \
             --title "Arcio OS ${{ inputs.arcio_version }}" \
             --notes-file release-notes.md \
             appliance/build/arcio-os-*.qcow2 \
