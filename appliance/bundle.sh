@@ -54,10 +54,21 @@ for image in "${IMAGES[@]}"; do
   docker pull -q "${image}"
 done
 
+# The appliance's .env says `stable`, so first boot asks compose for
+# arcio:stable. A bundle pinned to an exact version therefore also carries that
+# image under the `stable` tag: without it an offline appliance loads the
+# bundle, then tries to pull `stable` from ghcr.io and never starts. Same image
+# ID, so it costs nothing; once online, `arcioctl update` pulls the real stable.
+SAVE=("${IMAGES[@]}")
+if [[ "${ARCIO_VERSION}" != "stable" ]]; then
+  docker tag "ghcr.io/element-digital/arcio:${ARCIO_VERSION}" ghcr.io/element-digital/arcio:stable
+  SAVE+=("ghcr.io/element-digital/arcio:stable")
+fi
+
 say "Saving..."
 # Piped through gzip rather than saved and then compressed: the uncompressed
 # tar is well over a gigabyte and there is no reason for it to exist on disk.
-docker save "${IMAGES[@]}" | gzip -1 > "${BUILD}/images.tar.gz"
+docker save "${SAVE[@]}" | gzip -1 > "${BUILD}/images.tar.gz"
 
 sha256sum "${BUILD}/images.tar.gz" | tee "${BUILD}/images.tar.gz.sha256"
 ok "${BUILD}/images.tar.gz ($(du -h "${BUILD}/images.tar.gz" | cut -f1))"
