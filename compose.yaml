@@ -20,16 +20,55 @@ services:
     # "Updating" in the docs for the move from 16.
     image: postgres:19-alpine
     restart: unless-stopped
+    # ── the database password ───────────────────────────────────────────────
+    #
+    # Nobody chooses it and there is no default. The first start generates a
+    # random one into the `arcio-dbsecret` volume, which the application mounts
+    # read-only, and every later start reuses it. Until December 2026 this file
+    # fell back to the password `arcio`, the same on every install.
+    #
+    # Three cases, in order:
+    #   1. POSTGRES_PASSWORD is set in `.env`: that is the password. As ever, it
+    #      only takes effect on a database that has not been created yet.
+    #   2. A database already exists and no password was ever recorded: this is
+    #      an install from before generated passwords, running on `arcio`. It is
+    #      recorded as such, so the install keeps working.
+    #   3. Otherwise this is a new install, and a password is generated.
+    #
+    # Needs Arcio 0.12.1 or later, which reads the password from the file.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        f=/run/arcio-db/password
+        if [ -n "$${POSTGRES_PASSWORD:-}" ]; then
+          printf '%s' "$$POSTGRES_PASSWORD" > "$$f"
+        elif [ ! -s "$$f" ]; then
+          if ls /var/lib/postgresql/*/docker/PG_VERSION >/dev/null 2>&1; then
+            printf '%s' arcio > "$$f"
+          else
+            head -c 96 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40 > "$$f"
+            [ "$$(wc -c < "$$f")" -eq 40 ] || { rm -f "$$f"; echo 'could not generate a database password' >&2; exit 1; }
+          fi
+        fi
+        chmod 444 "$$f"
+        POSTGRES_PASSWORD="$$(cat "$$f")"
+        export POSTGRES_PASSWORD
+        exec docker-entrypoint.sh "$$@"
+      - arcio-db
+    command: ['postgres']
     environment:
       POSTGRES_USER: arcio
       POSTGRES_DB: arcio
-      # Only ever reachable on the internal compose network — the port is not
-      # published. Override it if you publish 5432, and then do not publish it.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arcio}
+      # Only ever reachable on the internal compose network: the port is not
+      # published. Leave this unset and one is generated (see above).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       # /var/lib/postgresql, not .../data: the 18+ images keep each major in its
       # own subdirectory (19/docker) and refuse to start on the old mount.
       - arcio-postgres:/var/lib/postgresql
+      - arcio-dbsecret:/run/arcio-db
     healthcheck:
       # `-d arcio` matters: without it pg_isready checks a database named after
       # the user, reports ready, and the app connects to a database that is
@@ -50,7 +89,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://arcio:${POSTGRES_PASSWORD:-arcio}@db:5432/arcio
+      # The password the database container generated. Arcio builds its
+      # connection from this file (user `arcio`, host `db`, database `arcio`).
+      DATABASE_PASSWORD_FILE: /run/arcio-db/password
       # Reachable address, used for links in notification and survey email and
       # for the SSO redirect URI. Wrong here means working sign-in and broken
       # links in mail, which is a confusing way to find out.
@@ -61,6 +102,7 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - arcio-data:/data
+      - arcio-dbsecret:/run/arcio-db:ro
     ports:
       - '${ARCIO_PORT:-3001}:3001'
 
@@ -87,6 +129,9 @@ services:
 
 volumes:
   arcio-postgres:
+  # The generated database password. No need to back it up: a restore onto a new
+  # install loads the dump into a database with a new password of its own.
+  arcio-dbsecret:
   # Holds secrets.env and uploads. BACK THIS UP ALONGSIDE THE DATABASE — a
   # dump without FIELD_ENCRYPTION_KEY cannot restore any encrypted column.
   arcio-data:
