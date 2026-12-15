@@ -35,7 +35,7 @@ services:
     #      recorded as such, so the install keeps working.
     #   3. Otherwise this is a new install, and a password is generated.
     #
-    # Needs Arcio 0.12.1 or later, which reads the password from the file.
+    # Needs Arcio 0.13.0 or later, which reads the password from the file.
     entrypoint:
       - sh
       - -c
